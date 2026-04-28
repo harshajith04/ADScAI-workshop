@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "@/lib/auth/client";
 
@@ -14,6 +14,12 @@ type MenuItem = {
 };
 
 type Cart = Record<string, number>;
+type PickupSlot = {
+  pickupAt: string;
+  label: string;
+  remaining: number;
+  full: boolean;
+};
 
 function formatPrice(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
@@ -33,6 +39,9 @@ export function MenuClient({ items }: { items: MenuItem[] }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successId, setSuccessId] = useState<string | null>(null);
+  const [slots, setSlots] = useState<PickupSlot[]>([]);
+  const [pickupAt, setPickupAt] = useState("");
+  const loggedIn = !!session?.user;
 
   const byCategory = useMemo(() => {
     return items.reduce<Record<string, MenuItem[]>>((acc, item) => {
@@ -46,6 +55,28 @@ export function MenuClient({ items }: { items: MenuItem[] }) {
   }, [items, cart]);
 
   const totalCount = Object.values(cart).reduce((a, b) => a + b, 0);
+
+  useEffect(() => {
+    if (!loggedIn) return;
+    let active = true;
+    fetch("/api/orders/slots")
+      .then((res) => res.json())
+      .then((data: PickupSlot[]) => {
+        if (!active) return;
+        setSlots(data);
+        const defaultSlot = data.find((s) => !s.full);
+        if (defaultSlot) {
+          setPickupAt(defaultSlot.pickupAt);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setError("Could not load pickup slots.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [loggedIn]);
 
   function setQty(id: string, qty: number) {
     setSuccessId(null);
@@ -69,6 +100,7 @@ export function MenuClient({ items }: { items: MenuItem[] }) {
             menuItemId,
             quantity,
           })),
+          pickupAt,
         }),
       });
       if (!res.ok) {
@@ -85,8 +117,6 @@ export function MenuClient({ items }: { items: MenuItem[] }) {
       setSubmitting(false);
     }
   }
-
-  const loggedIn = !!session?.user;
 
   return (
     <section>
@@ -287,9 +317,36 @@ export function MenuClient({ items }: { items: MenuItem[] }) {
               </strong>
             </div>
           </div>
-          <button type="button" onClick={placeOrder} disabled={submitting} className="btn btn-light">
+          <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
+            {loggedIn && (
+              <select
+                value={pickupAt}
+                onChange={(e) => setPickupAt(e.target.value)}
+                style={{
+                  background: "white",
+                  color: "#0f172a",
+                  borderRadius: 8,
+                  border: "1px solid #cbd5e1",
+                  padding: "0.4rem 0.55rem",
+                  fontSize: "0.85rem",
+                }}
+              >
+                {slots.map((slot) => (
+                  <option key={slot.pickupAt} value={slot.pickupAt} disabled={slot.full}>
+                    {slot.label} {slot.full ? "(full)" : `(${slot.remaining} left)`}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
+              onClick={placeOrder}
+              disabled={submitting || (loggedIn && !pickupAt)}
+              className="btn btn-light"
+            >
             {submitting ? "Placing…" : "Place order →"}
-          </button>
+            </button>
+          </div>
         </div>
       )}
     </section>

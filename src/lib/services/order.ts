@@ -1,6 +1,51 @@
 import { prisma } from "@/lib/prisma";
 
+const SLOT_MINUTES = 15;
+const SLOT_COUNT = 8;
+const SLOT_CAPACITY = 8;
+
+function roundToNextSlot(date: Date) {
+  const next = new Date(date);
+  next.setSeconds(0, 0);
+  const minute = next.getMinutes();
+  const remainder = minute % SLOT_MINUTES;
+  next.setMinutes(minute + (remainder === 0 ? SLOT_MINUTES : SLOT_MINUTES - remainder));
+  return next;
+}
+
+function formatSlot(d: Date) {
+  return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
 export class OrderService {
+  static async pickupSlots() {
+    const start = roundToNextSlot(new Date());
+    const slots = Array.from({ length: SLOT_COUNT }, (_, i) => {
+      const slot = new Date(start.getTime() + i * SLOT_MINUTES * 60 * 1000);
+      return {
+        pickupAt: slot,
+        label: formatSlot(slot),
+      };
+    });
+
+    const counts = await Promise.all(
+      slots.map((slot) =>
+        prisma.order.count({
+          where: { pickupAt: slot.pickupAt },
+        }),
+      ),
+    );
+
+    return slots.map((slot, idx) => {
+      const used = counts[idx];
+      return {
+        ...slot,
+        remaining: Math.max(0, SLOT_CAPACITY - used),
+        full: used >= SLOT_CAPACITY,
+      };
+    });
+  }
+
   static async listForUser(userId: string) {
     return prisma.order.findMany({
       where: { userId },
@@ -13,12 +58,29 @@ export class OrderService {
     userId: string;
     items: Array<{ menuItemId: string; quantity: number }>;
     notes?: string;
+    pickupAt: string;
   }) {
-    const { userId, items, notes } = args;
+    const { userId, items, notes, pickupAt } = args;
+    const pickupDate = new Date(pickupAt);
+    if (Number.isNaN(pickupDate.getTime())) {
+      throw new Error("valid pickup time is required");
+    }
 
     const menuItems = await prisma.menuItem.findMany({
       where: { id: { in: items.map((i) => i.menuItemId) }, available: true },
     });
+    if (menuItems.length !== items.length) {
+      throw new Error("one or more items are unavailable");
+    }
+
+    const slots = await this.pickupSlots();
+    const selectedSlot = slots.find((slot) => slot.pickupAt.toISOString() === pickupDate.toISOString());
+    if (!selectedSlot) {
+      throw new Error("pickup slot is no longer available");
+    }
+    if (selectedSlot.full) {
+      throw new Error("pickup slot is full, please choose another slot");
+    }
 
     const totalCents = items.reduce((sum, item) => {
       const m = menuItems.find((mi) => mi.id === item.menuItemId);
@@ -31,6 +93,8 @@ export class OrderService {
         userId,
         notes,
         totalCents,
+        pickupAt: pickupDate,
+        pickupSlot: selectedSlot.label,
         items: {
           create: items.map((item) => {
             const m = menuItems.find((mi) => mi.id === item.menuItemId);

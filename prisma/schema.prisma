@@ -27,6 +27,8 @@ model Order {
   status     String   @default("pending") // "pending" | "ready" | "picked_up"
   totalCents Int
   notes      String?
+  pickupAt   DateTime @default(now())
+  pickupSlot String   @default("ASAP")
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -34,6 +36,7 @@ model Order {
   items OrderItem[]
 
   @@index([userId])
+  @@index([pickupAt])
 }
 
 model OrderItem {

@@ -92,6 +92,9 @@ export default async function OrdersPage() {
                 <div style={{ fontSize: "0.8rem", color: "var(--muted)", marginTop: 3 }}>
                   {formatDate(order.createdAt)}
                 </div>
+                <div style={{ fontSize: "0.8rem", color: "var(--muted)", marginTop: 3 }}>
+                  Pickup: <strong style={{ color: "var(--text)" }}>{order.pickupSlot}</strong>
+                </div>
               </div>
               <div style={{ textAlign: "right" }}>
                 <div style={{ fontSize: "0.75rem", color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em" }}>

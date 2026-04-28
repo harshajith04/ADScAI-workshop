@@ -32,6 +32,12 @@ async function ensureUser(u: (typeof USERS_SEED)[number]) {
 }
 
 async function main() {
+  const now = new Date();
+  const pickupSoon = new Date(now.getTime() + 15 * 60 * 1000);
+  const pickupLater = new Date(now.getTime() + 30 * 60 * 1000);
+  const formatSlot = (d: Date) =>
+    d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+
   console.log("Resetting orders & menu…");
   await prisma.orderItem.deleteMany();
   await prisma.order.deleteMany();
@@ -64,6 +70,8 @@ async function main() {
       status: "ready",
       totalCents: biryani.priceCents + chai.priceCents,
       notes: "less spicy please",
+      pickupAt: pickupSoon,
+      pickupSlot: formatSlot(pickupSoon),
       items: {
         create: [
           { menuItemId: biryani.id, quantity: 1, unitPriceCents: biryani.priceCents },
@@ -78,6 +86,8 @@ async function main() {
       userId: primary.id,
       status: "pending",
       totalCents: dosa.priceCents + samosa.priceCents * 2,
+      pickupAt: pickupLater,
+      pickupSlot: formatSlot(pickupLater),
       items: {
         create: [
           { menuItemId: dosa.id, quantity: 1, unitPriceCents: dosa.priceCents },

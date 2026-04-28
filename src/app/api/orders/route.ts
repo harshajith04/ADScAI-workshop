@@ -13,12 +13,24 @@ export const POST = withAuth(async (req, ctx) => {
   if (!Array.isArray(body.items) || body.items.length === 0) {
     return NextResponse.json({ error: "items required" }, { status: 400 });
   }
+  if (typeof body.pickupAt !== "string") {
+    return NextResponse.json({ error: "pickupAt required" }, { status: 400 });
+  }
 
-  const order = await OrderService.create({
-    userId: ctx.userId,
-    items: body.items,
-    notes: body.notes,
-  });
+  let order;
+  try {
+    order = await OrderService.create({
+      userId: ctx.userId,
+      items: body.items,
+      notes: body.notes,
+      pickupAt: body.pickupAt,
+    });
+  } catch (e) {
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : "invalid request" },
+      { status: 400 },
+    );
+  }
 
   return NextResponse.json(order, { status: 201 });
 });
